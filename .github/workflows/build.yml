@@ -2,6 +2,9 @@ name: Build APK
 
 on:
   push:
+    paths:
+      - 'momentum-doubt-solver.zip'
+      - '.github/workflows/build.yml'
   workflow_dispatch:
 
 permissions:
@@ -19,9 +22,19 @@ jobs:
           mkdir -p momentum
           unzip -oq momentum-doubt-solver.zip -d momentum
 
-      - name: Write signing key
+      - name: Sync latest exam news into bundle
         run: |
-          echo "${{ secrets.MOMENTUM_KEYSTORE_B64 }}" | base64 -d > momentum/app/release.jks
+          if [ -f exam-news.json ]; then
+            cp exam-news.json momentum/app/src/main/assets/exam-news.json
+          fi
+
+      - name: Write signing key
+        env:
+          MOMENTUM_KEYSTORE_B64: ${{ secrets.MOMENTUM_KEYSTORE_B64 }}
+        run: |
+          if [ -n "$MOMENTUM_KEYSTORE_B64" ]; then
+            echo "$MOMENTUM_KEYSTORE_B64" | base64 -d > momentum/app/release.jks
+          fi
 
       - name: Set up JDK 17
         uses: actions/setup-java@v4
@@ -34,10 +47,12 @@ jobs:
         with:
           gradle-version: '8.11.1'
 
-      - name: Build debug APK
+      - name: Build APK
         working-directory: momentum
         env:
           CHUTES_API_KEY: ${{ secrets.CHUTES_API_KEY }}
+          MOMENTUM_LICENSE_SECRET: ${{ secrets.MOMENTUM_LICENSE_SECRET }}
+          MOMENTUM_STORE_URL: ${{ secrets.MOMENTUM_STORE_URL }}
           MOMENTUM_STORE_PASSWORD: ${{ secrets.MOMENTUM_STORE_PASSWORD }}
           MOMENTUM_KEY_ALIAS: ${{ secrets.MOMENTUM_KEY_ALIAS }}
           MOMENTUM_KEY_PASSWORD: ${{ secrets.MOMENTUM_KEY_PASSWORD }}
@@ -58,7 +73,8 @@ jobs:
           tag_name: v1.0.${{ github.run_number }}
           name: Momentum 1.0.${{ github.run_number }}
           files: momentum-*.apk
-          generate_release_notes: true
+          body_path: momentum/app/src/main/assets/release_notes.md
+          generate_release_notes: false
           draft: false
           prerelease: false
           make_latest: true
